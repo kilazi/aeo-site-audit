@@ -1,0 +1,1 @@
+Checks every page of your site for SEO and AI-answer basics (title, canonical, JSON-LD, FAQ, og, llms.txt) and asks Search Console which are indexed.
