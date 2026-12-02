@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aeo-site-audit"
+version = "0.1.0"
+description = "Audit any website's pages for SEO/AEO basics and check which ones Google has indexed."
+readme = "README.md"
+license = {text = "Apache-2.0"}
+authors = [{name = "Kilazi"}]
+requires-python = ">=3.9"
+dependencies = []
+keywords = ["seo", "aeo", "search-console", "json-ld", "llms-txt", "sitemap"]
+
+[project.urls]
+Homepage = "https://kilazi.com/wiki/aeo-site-audit/"
+Source = "https://github.com/kilazi/aeo-site-audit"
+
+[project.scripts]
+aeo-site-audit = "aeo_site_audit.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
