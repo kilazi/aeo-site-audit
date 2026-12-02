@@ -9,6 +9,8 @@ import os
 import subprocess
 import sys
 import threading
+import urllib.parse
+import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DESC = "A made-up page that exists only to test aeo-site-audit, long enough to pass the length check."
@@ -70,7 +72,10 @@ class Site(http.server.BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length", 0))
         body = self.rfile.read(n).decode()
         if self.path == "/token":
-            self.send(200, json.dumps({"access_token": "fake-access"}), "application/json")
+            tok = {"access_token": "fake-access"}
+            if "grant_type=authorization_code" in body and "code_verifier=" in body:
+                tok["refresh_token"] = "fake-refresh"
+            self.send(200, json.dumps(tok), "application/json")
             return
         assert self.headers["Authorization"] == "Bearer fake-access"
         q = json.loads(body)
@@ -131,6 +136,29 @@ def main():
         os.remove(tok)
     r = cli("index", base, "--token", os.path.join(ROOT, "test", "missing.json"))
     check("index without login explains the login step", r.returncode != 0 and "aeo-site-audit login" in r.stderr)
+
+    # login: play the browser's part by calling the loopback redirect with a code
+    secret = os.path.join(ROOT, "test", ".client-fixture.json")
+    saved = os.path.join(ROOT, "test", ".login-fixture.json")
+    with open(secret, "w") as f:
+        json.dump({"installed": {"client_id": "id.apps.googleusercontent.com", "client_secret": "s"}}, f)
+    e = dict(os.environ, PYTHONPATH=os.path.join(ROOT, "src"), **env)
+    proc = subprocess.Popen([sys.executable, "-m", "aeo_site_audit", "login", "--client-secret", secret,
+                             "--token", saved, "--no-browser"], stdout=subprocess.PIPE, text=True, env=e)
+    try:
+        url = ""
+        while "accounts.google.com" not in url:
+            url = proc.stdout.readline()
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url.strip()).query))
+        urllib.request.urlopen(q["redirect_uri"] + "?" + urllib.parse.urlencode({"code": "c", "state": q["state"]})).read()
+        proc.wait(timeout=30)
+        data = json.load(open(saved))
+        check("login saves refresh token with mode 0600", data["refresh_token"] == "fake-refresh"
+              and oct(os.stat(saved).st_mode & 0o777) == "0o600" and "webmasters.readonly" in q["scope"])
+    finally:
+        proc.kill()
+        for x in (secret, saved):
+            os.path.exists(x) and os.remove(x)
 
     srv.shutdown()
     print(f"\n{'FAILED: ' + ', '.join(fails) if fails else 'all smoke checks passed'}")
